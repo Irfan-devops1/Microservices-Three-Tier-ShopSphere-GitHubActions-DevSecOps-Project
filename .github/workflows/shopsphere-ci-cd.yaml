@@ -118,6 +118,7 @@ jobs:
           sed -i "s|shopsphere-payment:.*|shopsphere-payment:${IMAGE_TAG}|" helm/shopsphere/values.yaml
 
       # 16. Commit Helm changes
+     
       - name: Commit Helm Changes
         run: |
           git config user.name "github-actions[bot]"
@@ -127,7 +128,10 @@ jobs:
 
           if ! git diff --cached --quiet; then
             git commit -m "Update ShopSphere images to ${IMAGE_TAG}"
-            git push
+
+            git pull --rebase origin main
+            git push origin main
           else
             echo "No Helm changes to commit."
           fi
+
