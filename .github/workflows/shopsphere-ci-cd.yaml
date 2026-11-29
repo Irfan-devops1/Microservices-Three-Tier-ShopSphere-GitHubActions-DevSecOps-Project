@@ -1,0 +1,88 @@
+
+name: ShopSphere GitHub Actions CI/CD
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'application/**'
+      - 'helm/**'
+      - '.github/workflows/**'
+
+permissions:
+  contents: write
+
+env:
+  DOCKER_USER: irfanahmadbhat
+
+jobs:
+  build-scan-push:
+    name: Build, Scan and Push Images
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Generate Image Tag
+        run: echo "IMAGE_TAG=sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Docker Hub Login
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build Frontend Image
+        uses: docker/build-push-action@v6
+        with:
+          context: application/frontend
+          push: true
+          tags: irfanahmadbhat/shopsphere-frontend:sha-${{ github.sha }}
+
+      - name: Build Catalog Image
+        uses: docker/build-push-action@v6
+        with:
+          context: application/catalog-service
+          push: true
+          tags: irfanahmadbhat/shopsphere-catalog:sha-${{ github.sha }}
+
+      - name: Build Order Image
+        uses: docker/build-push-action@v6
+        with:
+          context: application/order-service
+          push: true
+          tags: irfanahmadbhat/shopsphere-order:sha-${{ github.sha }}
+
+      - name: Build Payment Image
+        uses: docker/build-push-action@v6
+        with:
+          context: application/payment-service
+          push: true
+          tags: irfanahmadbhat/shopsphere-payment:sha-${{ github.sha }}
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@v0.2.3
+
+      - name: Scan Docker Images
+        run: |
+          trivy image --severity HIGH,CRITICAL --exit-code 1 irfanahmadbhat/shopsphere-frontend:${IMAGE_TAG}
+          trivy image --severity HIGH,CRITICAL --exit-code 1 irfanahmadbhat/shopsphere-catalog:${IMAGE_TAG}
+          trivy image --severity HIGH,CRITICAL --exit-code 1 irfanahmadbhat/shopsphere-order:${IMAGE_TAG}
+          trivy image --severity HIGH,CRITICAL --exit-code 1 irfanahmadbhat/shopsphere-payment:${IMAGE_TAG}
+
+      - name: Update Helm Image Tags
+        run: |
+          sed -i "s|shopsphere-frontend:.*|shopsphere-frontend:${IMAGE_TAG}|" helm/shopsphere/values.yaml
+          sed -i "s|shopsphere-catalog:.*|shopsphere-catalog:${IMAGE_TAG}|" helm/shopsphere/values.yaml
+          sed -i "s|shopsphere-order:.*|shopsphere-order:${IMAGE_TAG}|" helm/shopsphere/values.yaml
+          sed -i "s|shopsphere-payment:.*|shopsphere-payment:${IMAGE_TAG}|" helm/shopsphere/values.yaml
+
+      - name: Commit Helm Changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add helm/shopsphere/values.yaml
+          git diff --cached --quiet || git commit -m "Update ShopSphere image tags to ${IMAGE_TAG}"
+          git push
