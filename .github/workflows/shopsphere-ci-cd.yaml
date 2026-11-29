@@ -13,78 +13,103 @@ on:
 permissions:
   contents: write
 
-env:
-  DOCKER_USER: irfanahmadbhat
-
 jobs:
   build-scan-push:
     name: Build, Scan and Push Images
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Checkout source code
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # 2. Generate unique GitHub Actions image tag
       - name: Generate Unique Image Tag
-        run: echo "IMAGE_TAG=sha-${GITHUB_SHA}" >> "$GITHUB_ENV"
+        run: |
+          echo "IMAGE_TAG=github-actions-build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_ENV"
 
+      # 3. Setup Docker Buildx
+      - name: Set Up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # 4. Build Frontend Image Locally
+      - name: Build Frontend Image
+        uses: docker/build-push-action@v6
+        with:
+          context: application/frontend
+          load: true
+          tags: irfanahmadbhat/shopsphere-frontend:github-actions-build-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # 5. Build Catalog Image Locally
+      - name: Build Catalog Image
+        uses: docker/build-push-action@v6
+        with:
+          context: application/catalog-service
+          load: true
+          tags: irfanahmadbhat/shopsphere-catalog:github-actions-build-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # 6. Build Order Image Locally
+      - name: Build Order Image
+        uses: docker/build-push-action@v6
+        with:
+          context: application/order-service
+          load: true
+          tags: irfanahmadbhat/shopsphere-order:github-actions-build-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # 7. Build Payment Image Locally
+      - name: Build Payment Image
+        uses: docker/build-push-action@v6
+        with:
+          context: application/payment-service
+          load: true
+          tags: irfanahmadbhat/shopsphere-payment:github-actions-build-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # 8. Install Trivy
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+
+      # 9. Scan Frontend Image
+      - name: Scan Frontend Image
+        run: |
+          trivy image --severity HIGH,CRITICAL --exit-code 1 \
+            irfanahmadbhat/shopsphere-frontend:${IMAGE_TAG}
+
+      # 10. Scan Catalog Image
+      - name: Scan Catalog Image
+        run: |
+          trivy image --severity HIGH,CRITICAL --exit-code 1 \
+            irfanahmadbhat/shopsphere-catalog:${IMAGE_TAG}
+
+      # 11. Scan Order Image
+      - name: Scan Order Image
+        run: |
+          trivy image --severity HIGH,CRITICAL --exit-code 1 \
+            irfanahmadbhat/shopsphere-order:${IMAGE_TAG}
+
+      # 12. Scan Payment Image
+      - name: Scan Payment Image
+        run: |
+          trivy image --severity HIGH,CRITICAL --exit-code 1 \
+            irfanahmadbhat/shopsphere-payment:${IMAGE_TAG}
+
+      # 13. Docker Hub Login - only after all scans pass
       - name: Docker Hub Login
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and Push Frontend Image
-        uses: docker/build-push-action@v6
-        with:
-          context: application/frontend
-          push: true
-          tags: irfanahmadbhat/shopsphere-frontend:sha-${{ github.sha }}
-
-      - name: Build and Push Catalog Image
-        uses: docker/build-push-action@v6
-        with:
-          context: application/catalog-service
-          push: true
-          tags: irfanahmadbhat/shopsphere-catalog:sha-${{ github.sha }}
-
-      - name: Build and Push Order Image
-        uses: docker/build-push-action@v6
-        with:
-          context: application/order-service
-          push: true
-          tags: irfanahmadbhat/shopsphere-order:sha-${{ github.sha }}
-
-      - name: Build and Push Payment Image
-        uses: docker/build-push-action@v6
-        with:
-          context: application/payment-service
-          push: true
-          tags: irfanahmadbhat/shopsphere-payment:sha-${{ github.sha }}
-
-      - name: Install Trivy
-        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
-
-      - name: Scan Frontend Image
+      # 14. Push all images after successful scans
+      - name: Push Images to Docker Hub
         run: |
-          trivy image --severity HIGH,CRITICAL --exit-code 1 \
-            irfanahmadbhat/shopsphere-frontend:${IMAGE_TAG}
+          set -e
 
-      - name: Scan Catalog Image
-        run: |
-          trivy image --severity HIGH,CRITICAL --exit-code 1 \
-            irfanahmadbhat/shopsphere-catalog:${IMAGE_TAG}
+          docker push irfanahmadbhat/shopsphere-frontend:${IMAGE_TAG}
+          docker push irfanahmadbhat/shopsphere-catalog:${IMAGE_TAG}
+          docker push irfanahmadbhat/shopsphere-order:${IMAGE_TAG}
+          docker push irfanahmadbhat/shopsphere-payment:${IMAGE_TAG}
 
-      - name: Scan Order Image
-        run: |
-          trivy image --severity HIGH,CRITICAL --exit-code 1 \
-            irfanahmadahbhat/shopsphere-order:${IMAGE_TAG}
-
-      - name: Scan Payment Image
-        run: |
-          trivy image --severity HIGH,CRITICAL --exit-code 1 \
-            irfanahmadbhat/shopsphere-payment:${IMAGE_TAG}
-
+      # 15. Update Helm values
       - name: Update Helm Image Tags
         run: |
           sed -i "s|shopsphere-frontend:.*|shopsphere-frontend:${IMAGE_TAG}|" helm/shopsphere/values.yaml
@@ -92,6 +117,7 @@ jobs:
           sed -i "s|shopsphere-order:.*|shopsphere-order:${IMAGE_TAG}|" helm/shopsphere/values.yaml
           sed -i "s|shopsphere-payment:.*|shopsphere-payment:${IMAGE_TAG}|" helm/shopsphere/values.yaml
 
+      # 16. Commit Helm changes
       - name: Commit Helm Changes
         run: |
           git config user.name "github-actions[bot]"
