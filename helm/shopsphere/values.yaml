@@ -1,10 +1,10 @@
 namespace: shopsphere
 
 images:
-  frontend: irfanahmadbhat/shopsphere-frontend:github-actions-build-46228282941-1
-  catalog: irfanahmadbhat/shopsphere-catalog:github-actions-build-46228282941-1
-  order: irfanahmadbhat/shopsphere-order:github-actions-build-46228282941-1
-  payment: irfanahmadbhat/shopsphere-payment:github-actions-build-46228282941-1
+  frontend: irfanahmadbhat/shopsphere-frontend:github-actions-build-46232144956-1
+  catalog: irfanahmadbhat/shopsphere-catalog:github-actions-build-46232144956-1
+  order: irfanahmadbhat/shopsphere-order:github-actions-build-46232144956-1
+  payment: irfanahmadbhat/shopsphere-payment:github-actions-build-46232144956-1
   postgres: postgres:16-alpine
 
 replicaCount: 1
