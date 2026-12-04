@@ -261,7 +261,7 @@ function App() {
 
         <section className="hero" id="home">
           <div className="hero-content">
-            <span className="eyebrow">Welcome to ShopSphere</span>
+            <span className="eyebrow">Welcome to ShopSphere | Automated Deployment</span>
 
             <h1>
               Discover Products.
